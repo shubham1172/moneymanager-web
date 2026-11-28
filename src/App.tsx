@@ -1,0 +1,148 @@
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { Analytics } from './components/Analytics'
+import { Dashboard } from './components/Dashboard'
+import { ImportPage } from './components/ImportPage'
+import { Transactions } from './components/Transactions'
+import { defaultFilters, type Filters } from './lib/analytics'
+import { makeMoneyFormatter } from './lib/format'
+import { importBackups, type ImportOutcome } from './lib/importer'
+import { mainCurrency } from './lib/parser'
+import { loadSql } from './lib/sql'
+import { clearState, loadState, saveState, type StoredState } from './lib/storage'
+import { emptyDataset } from './lib/types'
+
+type Tab = 'overview' | 'transactions' | 'analytics' | 'import'
+const TABS: { id: Tab; label: string }[] = [
+  { id: 'overview', label: 'Overview' },
+  { id: 'transactions', label: 'Transactions' },
+  { id: 'analytics', label: 'Analytics' },
+  { id: 'import', label: 'Import' },
+]
+
+const tabFromHash = (): Tab => {
+  const id = window.location.hash.replace('#/', '').replace('#', '')
+  return TABS.some((t) => t.id === id) ? (id as Tab) : 'overview'
+}
+
+export default function App() {
+  const [state, setState] = useState<StoredState | null>(null)
+  const [loadError, setLoadError] = useState<string | null>(null)
+  const [tab, setTab] = useState<Tab>(tabFromHash)
+  const [filters, setFilters] = useState<Filters>(defaultFilters)
+  const [busy, setBusy] = useState(false)
+  const [lastOutcome, setLastOutcome] = useState<ImportOutcome | null>(null)
+
+  useEffect(() => {
+    loadState()
+      .then(setState)
+      .catch((err: unknown) => {
+        setLoadError(err instanceof Error ? err.message : String(err))
+        setState({ dataset: emptyDataset(), imports: [] })
+      })
+    const onHash = () => setTab(tabFromHash())
+    window.addEventListener('hashchange', onHash)
+    return () => window.removeEventListener('hashchange', onHash)
+  }, [])
+
+  const go = useCallback((next: Tab) => {
+    window.location.hash = `/${next}`
+    setTab(next)
+  }, [])
+
+  const fmt = useMemo(() => makeMoneyFormatter(mainCurrency(state?.dataset.currencies ?? [])), [state?.dataset.currencies])
+
+  const explore = useCallback(
+    (patch: Partial<Filters>) => {
+      setFilters({ ...defaultFilters(), ...patch })
+      go('transactions')
+    },
+    [go],
+  )
+
+  const onImport = async (files: File[]) => {
+    if (!state) return
+    setBusy(true)
+    setLastOutcome(null)
+    try {
+      const [SQL, inputs] = await Promise.all([
+        loadSql(),
+        Promise.all(
+          files.map(async (f) => ({ name: f.name, size: f.size, lastModified: f.lastModified, bytes: new Uint8Array(await f.arrayBuffer()) })),
+        ),
+      ])
+      const outcome = await importBackups(inputs, state, SQL)
+      if (outcome.records.length) await saveState(outcome.state)
+      setState(outcome.state)
+      setLastOutcome(outcome)
+      go('import')
+    } catch (err) {
+      setLastOutcome({
+        state,
+        records: [],
+        errors: [{ fileName: files.map((f) => f.name).join(', '), message: err instanceof Error ? err.message : String(err) }],
+      })
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const onClear = async () => {
+    await clearState()
+    setState({ dataset: emptyDataset(), imports: [] })
+    setFilters(defaultFilters())
+    setLastOutcome(null)
+  }
+
+  const hasData = !!state && state.dataset.transactions.length > 0
+  const activeTab = hasData ? tab : 'import'
+
+  return (
+    <div className="app">
+      <header className="topbar">
+        <div className="brand">
+          <span className="logo" aria-hidden>MM</span>
+          <span>Money Manager Web</span>
+        </div>
+        <nav aria-label="Main">
+          {TABS.map((t) => (
+            <a
+              key={t.id}
+              href={`#/${t.id}`}
+              className={activeTab === t.id ? 'active' : ''}
+              aria-current={activeTab === t.id ? 'page' : undefined}
+              aria-disabled={!hasData && t.id !== 'import'}
+              onClick={(e) => {
+                e.preventDefault()
+                if (hasData || t.id === 'import') go(t.id)
+              }}
+            >
+              {t.label}
+            </a>
+          ))}
+        </nav>
+        {state?.imports[0] && (
+          <div className="topbar-meta muted small" title="Last import">
+            Last import: {new Date(state.imports[0].importedAt).toLocaleDateString()}
+          </div>
+        )}
+      </header>
+      <main>
+        {loadError && <div className="notice error">Could not open browser storage: {loadError}. Imports will not persist.</div>}
+        {!state ? (
+          <p className="empty">Loading…</p>
+        ) : activeTab === 'import' ? (
+          <ImportPage dataset={state.dataset} imports={state.imports} busy={busy} lastOutcome={lastOutcome} onImport={onImport} onClear={onClear} />
+        ) : activeTab === 'transactions' ? (
+          <Transactions dataset={state.dataset} fmt={fmt} filters={filters} onFiltersChange={setFilters} onReset={() => setFilters(defaultFilters())} />
+        ) : activeTab === 'analytics' ? (
+          <Analytics dataset={state.dataset} fmt={fmt} filters={filters} onFiltersChange={setFilters} onExplore={(p) => explore({ ...filters, ...p })} />
+        ) : (
+          <Dashboard dataset={state.dataset} fmt={fmt} onExplore={explore} />
+        )}
+      </main>
+      <footer className="footer muted small">
+        Read-only viewer for Realbyte Money Manager <code>.mmbak</code> backups. Your data never leaves this browser.
+      </footer>
+    </div>
+  )
+}
