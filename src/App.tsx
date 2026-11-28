@@ -1,6 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Analytics } from './components/Analytics'
-import { Dashboard } from './components/Dashboard'
+import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react'
 import { ImportPage } from './components/ImportPage'
 import { Transactions } from './components/Transactions'
 import { defaultFilters, type Filters } from './lib/analytics'
@@ -10,6 +8,10 @@ import { mainCurrency } from './lib/parser'
 import { loadSql } from './lib/sql'
 import { clearState, loadState, saveState, type StoredState } from './lib/storage'
 import { emptyDataset } from './lib/types'
+
+// Chart pages pull in recharts, so load them on demand to keep the initial bundle small.
+const Dashboard = lazy(() => import('./components/Dashboard').then((m) => ({ default: m.Dashboard })))
+const Analytics = lazy(() => import('./components/Analytics').then((m) => ({ default: m.Analytics })))
 
 type Tab = 'overview' | 'transactions' | 'analytics' | 'import'
 const TABS: { id: Tab; label: string }[] = [
@@ -128,6 +130,7 @@ export default function App() {
       </header>
       <main>
         {loadError && <div className="notice error">Could not open browser storage: {loadError}. Imports will not persist.</div>}
+        <Suspense fallback={<p className="empty">Loading…</p>}>
         {!state ? (
           <p className="empty">Loading…</p>
         ) : activeTab === 'import' ? (
@@ -139,6 +142,7 @@ export default function App() {
         ) : (
           <Dashboard dataset={state.dataset} fmt={fmt} onExplore={explore} />
         )}
+        </Suspense>
       </main>
       <footer className="footer muted small">
         Read-only viewer for Realbyte Money Manager <code>.mmbak</code> backups. Your data never leaves this browser.
