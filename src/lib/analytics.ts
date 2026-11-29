@@ -143,6 +143,7 @@ export function groupKeyOf(t: Transaction, key: GroupKey): string {
 export interface Group {
   key: string
   income: number
+  incomeCount: number
   expense: number
   transfer: number
   net: number
@@ -158,10 +159,11 @@ export function groupTransactions(txns: Transaction[], key: GroupKey): Group[] {
     const k = groupKeyOf(t, key)
     let g = groups.get(k)
     if (!g) {
-      g = { key: k, income: 0, expense: 0, transfer: 0, net: 0, count: 0 }
+      g = { key: k, income: 0, incomeCount: 0, expense: 0, transfer: 0, net: 0, count: 0 }
       groups.set(k, g)
     }
     g[t.kind] += t.amount
+    if (t.kind === 'income') g.incomeCount++
     g.count++
   }
   const out = [...groups.values()].map((g) => ({ ...g, net: g.income - g.expense }))
@@ -179,7 +181,7 @@ export function fillMonths(groups: Group[]): Group[] {
   const last = groups[groups.length - 1].key
   for (;;) {
     const key = `${y}-${String(m).padStart(2, '0')}`
-    out.push(byKey.get(key) ?? { key, income: 0, expense: 0, transfer: 0, net: 0, count: 0 })
+    out.push(byKey.get(key) ?? { key, income: 0, incomeCount: 0, expense: 0, transfer: 0, net: 0, count: 0 })
     if (key >= last) break
     m++
     if (m > 12) {
@@ -236,31 +238,17 @@ export const topTransactions = (txns: Transaction[], n = 10, kind: Kind = 'expen
     .sort((a, b) => b.amount - a.amount)
     .slice(0, n)
 
-/**
- * Account balances: explicit backup balances when available, otherwise derived from transactions
- * (income adds, expense subtracts, transfers move money to the destination account).
- */
-export function accountBalances(dataset: Dataset): { name: string; balance: number; derived: boolean }[] {
-  const derived = new Map<string, number>()
-  const add = (name: string | null, delta: number) => {
-    if (name !== null) derived.set(name, (derived.get(name) ?? 0) + delta)
-  }
-  for (const t of dataset.transactions) {
-    if (t.kind === 'income') add(t.account, t.amount)
-    else if (t.kind === 'expense') add(t.account, -t.amount)
-    else if (t.toAccount !== null) {
-      add(t.account, -t.amount)
-      add(t.toAccount, t.amount)
+/** Account balances are never inferred from transactions because income may not be recorded. */
+export function accountBalances(dataset: Dataset): Account[] {
+  const accounts = new Map(dataset.accounts.map((account) => [account.name, account]))
+  if (accounts.size === 0) {
+    for (const transaction of dataset.transactions) {
+      for (const name of [transaction.account, transaction.toAccount]) {
+        if (name !== null && !accounts.has(name)) accounts.set(name, { name, balance: null })
+      }
     }
   }
-  const accounts: Account[] = dataset.accounts.length
-    ? dataset.accounts
-    : [...derived.keys()].map((name) => ({ name, balance: null }))
-  return accounts.map((a) => ({
-    name: a.name,
-    balance: a.balance ?? derived.get(a.name) ?? 0,
-    derived: a.balance === null,
-  }))
+  return [...accounts.values()].sort((a, b) => a.name.localeCompare(b.name))
 }
 
 const pad = (n: number) => String(n).padStart(2, '0')

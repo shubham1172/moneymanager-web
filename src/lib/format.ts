@@ -20,6 +20,9 @@ export const compact = (value: number): string => compactFmt.format(value)
 
 export const percent = (value: number | null): string => (value === null ? '—' : `${(value * 100).toFixed(1)}%`)
 
+export const transactionCount = (count: number): string =>
+  `${count.toLocaleString()} ${count === 1 ? 'transaction' : 'transactions'}`
+
 export function formatBytes(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`

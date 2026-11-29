@@ -119,6 +119,13 @@ function toNumber(value: unknown): number {
   return Number.isFinite(num) ? num : 0
 }
 
+function optionalBalance(value: SqlValue): number | null {
+  if (typeof value !== 'string' && typeof value !== 'number') return null
+  if (typeof value === 'string' && value.trim() === '') return null
+  const num = Number(value)
+  return Number.isFinite(num) ? num : null
+}
+
 export function toKind(value: unknown, typeMap: Record<number, Kind> = DEFAULT_TYPE_MAP): Kind {
   if (value === null || value === undefined) return 'expense'
   if (typeof value === 'string') {
@@ -215,7 +222,7 @@ function readAccounts(db: Database, table: string | null): Account[] {
   const out: Account[] = []
   for (const row of rows(db, `SELECT ${select.join(', ')} FROM ${q(table)}`)) {
     if (delCol && isDeleted(row.d)) continue
-    out.push({ name: String(row.n ?? ''), balance: balanceCol ? toNumber(row.b) : null })
+    out.push({ name: String(row.n ?? ''), balance: optionalBalance(row.b) })
   }
   return out
 }

@@ -10,6 +10,7 @@ const DB_NAME = 'moneymanager-web'
 const STORE = 'kv'
 const DATASET_KEY = 'dataset'
 const IMPORTS_KEY = 'imports'
+const INCOME_COMPARISONS_KEY = 'showIncomeComparisons'
 
 function openDb(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
@@ -53,6 +54,22 @@ export async function saveState(state: StoredState): Promise<void> {
   })
 }
 
+export async function loadIncomeComparisons(): Promise<boolean> {
+  const value = await withStore<unknown>('readonly', (s) => s.get(INCOME_COMPARISONS_KEY))
+  if (value === undefined) return false
+  if (typeof value !== 'boolean') throw new Error('Invalid income comparison setting in browser storage.')
+  return value
+}
+
+export async function saveIncomeComparisons(show: boolean): Promise<void> {
+  await withStore('readwrite', (s) => {
+    s.put(show, INCOME_COMPARISONS_KEY)
+  })
+}
+
 export async function clearState(): Promise<void> {
-  await withStore('readwrite', (s) => s.clear())
+  await withStore('readwrite', (s) => {
+    s.delete(DATASET_KEY)
+    s.delete(IMPORTS_KEY)
+  })
 }

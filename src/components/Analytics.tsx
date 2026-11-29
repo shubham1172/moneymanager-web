@@ -13,10 +13,10 @@ import {
   type Group,
   type GroupKey,
 } from '../lib/analytics'
-import { compact, formatMonth, percent } from '../lib/format'
+import { compact, formatMonth, percent, transactionCount } from '../lib/format'
 import type { Dataset } from '../lib/types'
 import { COLORS, KIND_COLORS } from './colors'
-import { Card, Empty, FilterBar } from './common'
+import { Card, Empty, FilterBar, IncomeComparisonNotice, type IncomeComparisonProps } from './common'
 
 type Metric = 'expense' | 'income' | 'net' | 'count'
 
@@ -31,12 +31,12 @@ const GROUPS: { id: GroupKey; label: string }[] = [
 ]
 const METRICS: { id: Metric; label: string }[] = [
   { id: 'expense', label: 'Expenses' },
-  { id: 'income', label: 'Income' },
-  { id: 'net', label: 'Net (income − expenses)' },
+  { id: 'income', label: 'Recorded income' },
+  { id: 'net', label: 'Recorded net (income − expenses)' },
   { id: 'count', label: 'Number of transactions' },
 ]
 
-interface Props {
+interface Props extends IncomeComparisonProps {
   dataset: Dataset
   fmt: (v: number) => string
   filters: Filters
@@ -49,9 +49,16 @@ function addDays(date: string, days: number): string {
   return d.toISOString().slice(0, 10)
 }
 
-export function Analytics({ dataset, fmt, filters, onFiltersChange, onExplore }: Props) {
+function metricValue(group: Group, metric: Metric): number | null {
+  if ((metric === 'income' || metric === 'net') && group.incomeCount === 0) return null
+  return metric === 'count' ? group.count : group[metric]
+}
+
+export function Analytics({ dataset, fmt, filters, onFiltersChange, onExplore, showIncomeComparisons, savingIncomeComparisons, onIncomeComparisonsChange }: Props) {
   const [groupKey, setGroupKey] = useState<GroupKey>('month')
   const [metric, setMetric] = useState<Metric>('expense')
+  const activeMetric = metric === 'net' && !showIncomeComparisons ? 'expense' : metric
+  const metrics = showIncomeComparisons ? METRICS : METRICS.filter((m) => m.id !== 'net')
   const accounts = useMemo(() => dataset.accounts.map((a) => a.name), [dataset.accounts])
   const matches = useMemo(() => filterTransactions(dataset.transactions, filters), [dataset.transactions, filters])
   const summary = useMemo(() => summarize(matches), [matches])
@@ -59,15 +66,20 @@ export function Analytics({ dataset, fmt, filters, onFiltersChange, onExplore }:
     const g = groupTransactions(matches, groupKey)
     if (groupKey === 'month') return fillMonths(g)
     if (groupKey === 'category' || groupKey === 'account') {
-      return [...g].sort((a, b) => (metric === 'count' ? b.count - a.count : b[metric] - a[metric]))
+      return [...g].sort((a, b) => {
+        const left = metricValue(a, activeMetric)
+        const right = metricValue(b, activeMetric)
+        return left === null ? (right === null ? 0 : 1) : right === null ? -1 : right - left
+      })
     }
     return g
-  }, [matches, groupKey, metric])
-  const value = (g: Group) => (metric === 'count' ? g.count : g[metric])
-  const avg = groups.length ? groups.reduce((s, g) => s + value(g), 0) / groups.length : 0
-  const fmtValue = (v: number) => (metric === 'count' ? v.toLocaleString() : fmt(v))
+  }, [matches, groupKey, activeMetric])
+  const value = (g: Group) => metricValue(g, activeMetric)
+  const values = groups.map(value).filter((v): v is number => v !== null)
+  const avg = values.length ? values.reduce((s, v) => s + v, 0) / values.length : null
+  const fmtValue = (v: number) => (activeMetric === 'count' ? v.toLocaleString() : fmt(v))
   const label = (key: string) => (groupKey === 'month' ? formatMonth(key) : key)
-  const totalForShare = groups.reduce((s, g) => s + Math.abs(value(g)), 0)
+  const totalForShare = values.reduce((s, v) => s + Math.abs(v), 0)
 
   const trend = useMemo(() => categoryByMonth(matches, 7), [matches])
 
@@ -113,6 +125,11 @@ export function Analytics({ dataset, fmt, filters, onFiltersChange, onExplore }:
       <div className="page-toolbar">
         <h1>Analytics</h1>
       </div>
+      <IncomeComparisonNotice
+        showIncomeComparisons={showIncomeComparisons}
+        savingIncomeComparisons={savingIncomeComparisons}
+        onIncomeComparisonsChange={onIncomeComparisonsChange}
+      />
       <FilterBar filters={filters} onChange={onFiltersChange} categories={dataset.categories} accounts={accounts} />
 
       <Card
@@ -127,8 +144,8 @@ export function Analytics({ dataset, fmt, filters, onFiltersChange, onExplore }:
             </label>
             <label className="inline">
               Show
-              <select value={metric} onChange={(e) => setMetric(e.target.value as Metric)}>
-                {METRICS.map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}
+              <select value={activeMetric} onChange={(e) => setMetric(e.target.value as Metric)}>
+                {metrics.map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}
               </select>
             </label>
           </>
@@ -139,27 +156,34 @@ export function Analytics({ dataset, fmt, filters, onFiltersChange, onExplore }:
         ) : (
           <>
             <p className="muted small">
-              {summary.count.toLocaleString()} transactions · average {fmtValue(avg)} per {GROUPS.find((g) => g.id === groupKey)!.label.toLowerCase()} · click a bar or row to see the transactions
+              {transactionCount(summary.count)}
+              {avg === null ? ' · No income recorded for these groups' : (
+                <> · average {fmtValue(avg)} per {GROUPS.find((g) => g.id === groupKey)!.label.toLowerCase()}{activeMetric === 'income' || activeMetric === 'net' ? ' with recorded income' : ''}</>
+              )} · click a bar or row to see the transactions
             </p>
-            <ResponsiveContainer width="100%" height={320}>
-              <BarChart data={groups.slice(0, 200).map((g) => ({ key: g.key, value: value(g) }))} onClick={(s) => typeof s?.activeLabel === 'string' && drill(s.activeLabel)}>
-                <CartesianGrid strokeDasharray="3 3" vertical={false} />
-                <XAxis dataKey="key" tickFormatter={label} minTickGap={16} />
-                <YAxis tickFormatter={(v) => (metric === 'count' ? String(v) : compact(Number(v)))} width={60} />
-                <Tooltip formatter={(v) => fmtValue(Number(v))} labelFormatter={(l) => label(String(l))} />
-                <ReferenceLine y={avg} stroke="#94a3b8" strokeDasharray="4 4" label={{ value: 'avg', position: 'right', fill: '#94a3b8' }} />
-                <Bar dataKey="value" name={METRICS.find((m) => m.id === metric)!.label} cursor="pointer"
-                  fill={metric === 'income' ? KIND_COLORS.income : metric === 'expense' ? KIND_COLORS.expense : '#6366f1'} radius={[3, 3, 0, 0]} />
-              </BarChart>
-            </ResponsiveContainer>
+            {avg === null ? (
+              <Empty>No income recorded for these filters.</Empty>
+            ) : (
+              <ResponsiveContainer width="100%" height={320}>
+                <BarChart data={groups.slice(0, 200).map((g) => ({ key: g.key, value: value(g) }))} onClick={(s) => typeof s?.activeLabel === 'string' && drill(s.activeLabel)}>
+                  <CartesianGrid strokeDasharray="3 3" vertical={false} />
+                  <XAxis dataKey="key" tickFormatter={label} minTickGap={16} />
+                  <YAxis tickFormatter={(v) => (activeMetric === 'count' ? String(v) : compact(Number(v)))} width={60} />
+                  <Tooltip formatter={(v) => fmtValue(Number(v))} labelFormatter={(l) => label(String(l))} />
+                  <ReferenceLine y={avg} stroke="#94a3b8" strokeDasharray="4 4" label={{ value: 'avg', position: 'right', fill: '#94a3b8' }} />
+                  <Bar dataKey="value" name={METRICS.find((m) => m.id === activeMetric)!.label} cursor="pointer"
+                    fill={activeMetric === 'income' ? KIND_COLORS.income : activeMetric === 'expense' ? KIND_COLORS.expense : '#6366f1'} radius={[3, 3, 0, 0]} />
+                </BarChart>
+              </ResponsiveContainer>
+            )}
             <div className="table-scroll short">
               <table className="table compact">
                 <thead>
                   <tr>
                     <th>{GROUPS.find((g) => g.id === groupKey)!.label}</th>
-                    <th className="num">Income</th>
+                    <th className="num">Recorded income</th>
                     <th className="num">Expenses</th>
-                    <th className="num">Net</th>
+                    {showIncomeComparisons && <th className="num">Recorded net</th>}
                     <th className="num">Count</th>
                     <th className="num">Share</th>
                   </tr>
@@ -168,11 +192,11 @@ export function Analytics({ dataset, fmt, filters, onFiltersChange, onExplore }:
                   {groups.map((g) => (
                     <tr key={g.key} className="clickable" onClick={() => drill(g.key)}>
                       <td>{label(g.key)}</td>
-                      <td className="num income">{fmt(g.income)}</td>
+                      <td className="num income">{g.incomeCount ? fmt(g.income) : <span className="muted" aria-label="No income recorded">—</span>}</td>
                       <td className="num expense">{fmt(g.expense)}</td>
-                      <td className={`num ${g.net < 0 ? 'expense' : ''}`}>{fmt(g.net)}</td>
+                      {showIncomeComparisons && <td className="num">{g.incomeCount ? fmt(g.net) : <span className="muted" aria-label="No income recorded">—</span>}</td>}
                       <td className="num">{g.count}</td>
-                      <td className="num muted">{percent(totalForShare ? Math.abs(value(g)) / totalForShare : null)}</td>
+                      <td className="num muted">{percent(value(g) !== null && totalForShare ? Math.abs(value(g)!) / totalForShare : null)}</td>
                     </tr>
                   ))}
                 </tbody>

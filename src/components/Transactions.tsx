@@ -1,12 +1,13 @@
 import { useMemo, useState } from 'react'
 import { filterTransactions, summarize, toCsv, type Filters } from '../lib/analytics'
+import { transactionCount } from '../lib/format'
 import type { Dataset, Transaction } from '../lib/types'
-import { Empty, FilterBar, KindBadge, Stat } from './common'
+import { Empty, FilterBar, IncomeComparisonNotice, KindBadge, Stat, type IncomeComparisonProps } from './common'
 
 type SortKey = 'date' | 'amount' | 'category' | 'account' | 'memo'
 const PAGE_SIZES = [25, 50, 100, 250]
 
-interface Props {
+interface Props extends IncomeComparisonProps {
   dataset: Dataset
   fmt: (v: number) => string
   filters: Filters
@@ -27,7 +28,7 @@ function compare(a: Transaction, b: Transaction, key: SortKey): number {
   }
 }
 
-export function Transactions({ dataset, fmt, filters, onFiltersChange, onReset }: Props) {
+export function Transactions({ dataset, fmt, filters, onFiltersChange, onReset, showIncomeComparisons, savingIncomeComparisons, onIncomeComparisonsChange }: Props) {
   const [sort, setSort] = useState<{ key: SortKey; dir: 1 | -1 }>({ key: 'date', dir: -1 })
   const [pageSize, setPageSize] = useState(50)
   const [page, setPage] = useState(0)
@@ -78,13 +79,19 @@ export function Transactions({ dataset, fmt, filters, onFiltersChange, onReset }
           </button>
         </div>
       </div>
+      <IncomeComparisonNotice
+        showIncomeComparisons={showIncomeComparisons}
+        savingIncomeComparisons={savingIncomeComparisons}
+        onIncomeComparisonsChange={onIncomeComparisonsChange}
+      />
       <FilterBar filters={filters} onChange={update} categories={dataset.categories} accounts={accounts} />
 
       <div className="stats">
         <Stat label="Matching" value={summary.count.toLocaleString()} hint={summary.dateMin ? `${summary.dateMin} → ${summary.dateMax}` : undefined} />
         <Stat label="Expenses" value={fmt(summary.expense)} tone="bad" hint={`${summary.expenseCount} · avg ${fmt(summary.avgExpense)}`} />
-        <Stat label="Income" value={fmt(summary.income)} tone="good" hint={`${summary.incomeCount} transactions`} />
-        <Stat label="Net" value={fmt(summary.net)} tone={summary.net >= 0 ? 'good' : 'bad'} hint={summary.transfer ? `Transfers ${fmt(summary.transfer)}` : undefined} />
+        <Stat label="Recorded income" value={summary.incomeCount ? fmt(summary.income) : '—'} tone="good" hint={summary.incomeCount ? transactionCount(summary.incomeCount) : 'No income recorded'} />
+        {showIncomeComparisons && <Stat label="Recorded net" value={summary.incomeCount ? fmt(summary.net) : '—'} hint={summary.incomeCount ? 'Based on matching transactions' : 'No income recorded in matching transactions'} />}
+        {summary.transfer !== 0 && <Stat label="Transfers" value={fmt(summary.transfer)} hint="Excluded from income and expenses" />}
       </div>
 
       <section className="card">

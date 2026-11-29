@@ -27,6 +27,34 @@ export function Stat({ label, value, hint, tone }: { label: string; value: React
   )
 }
 
+export interface IncomeComparisonProps {
+  showIncomeComparisons: boolean
+  savingIncomeComparisons: boolean
+  onIncomeComparisonsChange: (show: boolean) => void
+}
+
+export function IncomeComparisonNotice({ showIncomeComparisons, savingIncomeComparisons, onIncomeComparisonsChange }: IncomeComparisonProps) {
+  return (
+    <div className="income-comparison">
+      <p id="income-comparison-help" className="muted small">
+        {showIncomeComparisons
+          ? 'Income may be incomplete. Net and savings use only recorded transactions and may not reflect your actual finances.'
+          : 'Income may be incomplete. Net and savings are hidden unless you choose to show comparisons.'}
+      </p>
+      <label className="income-comparison-toggle">
+        <input
+          type="checkbox"
+          checked={showIncomeComparisons}
+          disabled={savingIncomeComparisons}
+          onChange={(e) => onIncomeComparisonsChange(e.target.checked)}
+          aria-describedby="income-comparison-help"
+        />
+        Show income comparisons
+      </label>
+    </div>
+  )
+}
+
 export function KindBadge({ kind }: { kind: Kind }) {
   return <span className={`badge badge-${kind}`}>{kind}</span>
 }

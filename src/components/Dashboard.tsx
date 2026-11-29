@@ -1,18 +1,18 @@
 import { useMemo, useState } from 'react'
 import { Bar, BarChart, CartesianGrid, Cell, Legend, Line, ComposedChart, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { accountBalances, categoryTotals, fillMonths, groupTransactions, monthRange, summarize, topTransactions, type Filters } from '../lib/analytics'
-import { compact, formatMonth, percent } from '../lib/format'
+import { compact, formatMonth, percent, transactionCount } from '../lib/format'
 import type { Dataset } from '../lib/types'
 import { COLORS, KIND_COLORS } from './colors'
-import { Card, Empty, PresetSelect, Stat } from './common'
+import { Card, Empty, IncomeComparisonNotice, PresetSelect, Stat, type IncomeComparisonProps } from './common'
 
-interface Props {
+interface Props extends IncomeComparisonProps {
   dataset: Dataset
   fmt: (v: number) => string
   onExplore: (patch: Partial<Filters>) => void
 }
 
-export function Dashboard({ dataset, fmt, onExplore }: Props) {
+export function Dashboard({ dataset, fmt, onExplore, showIncomeComparisons, savingIncomeComparisons, onIncomeComparisonsChange }: Props) {
   const [range, setRange] = useState({ from: '', to: '' })
   const txns = useMemo(
     () => dataset.transactions.filter((t) => (!range.from || t.date >= range.from) && (!range.to || t.date <= range.to)),
@@ -24,11 +24,17 @@ export function Dashboard({ dataset, fmt, onExplore }: Props) {
   const incomeCats = useMemo(() => categoryTotals(txns, 'income'), [txns])
   const top = useMemo(() => topTransactions(txns, 8), [txns])
   const balances = useMemo(() => accountBalances(dataset), [dataset])
+  const accountExpenses = useMemo(
+    () => new Map<string, number>(
+      groupTransactions(dataset.transactions.filter((t) => t.kind === 'expense' && t.account !== null), 'account')
+        .map((g) => [g.key, g.expense]),
+    ),
+    [dataset.transactions],
+  )
   const monthCount = months.filter((m) => m.count > 0).length || 1
   const pieData = cats.slice(0, 8).concat(
     cats.length > 8 ? [{ name: 'Other', value: cats.slice(8).reduce((s, c) => s + c.value, 0), count: 0 }] : [],
   )
-  const totalBalance = balances.reduce((s, b) => s + b.balance, 0)
 
   return (
     <div className="page">
@@ -37,33 +43,43 @@ export function Dashboard({ dataset, fmt, onExplore }: Props) {
         <PresetSelect from={range.from} to={range.to} onChange={setRange} />
       </div>
 
+      <IncomeComparisonNotice
+        showIncomeComparisons={showIncomeComparisons}
+        savingIncomeComparisons={savingIncomeComparisons}
+        onIncomeComparisonsChange={onIncomeComparisonsChange}
+      />
+
       <div className="stats">
-        <Stat label="Income" value={fmt(summary.income)} hint={`${summary.incomeCount} transactions`} tone="good" />
-        <Stat label="Expenses" value={fmt(summary.expense)} hint={`${summary.expenseCount} transactions`} tone="bad" />
-        <Stat label="Net" value={fmt(summary.net)} tone={summary.net >= 0 ? 'good' : 'bad'} hint={`Savings rate ${percent(summary.savingsRate)}`} />
+        <Stat label="Expenses" value={fmt(summary.expense)} hint={transactionCount(summary.expenseCount)} tone="bad" />
         <Stat label="Avg monthly spend" value={fmt(summary.expense / monthCount)} hint={`${fmt(summary.dailyExpense)} / day`} />
         <Stat label="Avg expense" value={fmt(summary.avgExpense)} hint="per transaction" />
-        <Stat label="Period" value={summary.dateMin ? `${summary.dateMin} → ${summary.dateMax}` : '—'} hint={`${summary.count} transactions`} />
+        <Stat label="Recorded income" value={summary.incomeCount ? fmt(summary.income) : '—'} hint={summary.incomeCount ? transactionCount(summary.incomeCount) : 'No income recorded'} tone="good" />
+        {showIncomeComparisons && (
+          <Stat label="Recorded net" value={summary.incomeCount ? fmt(summary.net) : '—'} hint={summary.incomeCount ? `Recorded savings rate ${percent(summary.savingsRate)}` : 'No income recorded for comparison'} />
+        )}
+        <Stat label="Period" value={summary.dateMin ? `${summary.dateMin} → ${summary.dateMax}` : '—'} hint={transactionCount(summary.count)} />
       </div>
 
       <div className="grid two">
-        <Card title="Income vs expenses by month" className="span-2">
-          {months.length === 0 ? (
-            <Empty>No income or expenses in this period.</Empty>
+        <Card title={showIncomeComparisons ? 'Recorded income vs expenses by month' : 'Expenses by month'} className="span-2">
+          {months.length === 0 || (!showIncomeComparisons && summary.expenseCount === 0) ? (
+            <Empty>{showIncomeComparisons ? 'No income or expenses recorded in this period.' : 'No expenses recorded in this period.'}</Empty>
           ) : (
             <ResponsiveContainer width="100%" height={300}>
-              <ComposedChart data={months} onClick={(s) => {
+              <ComposedChart data={showIncomeComparisons
+                ? months.map((m) => ({ ...m, income: m.incomeCount ? m.income : null, net: m.incomeCount ? m.net : null }))
+                : months} onClick={(s) => {
                 const key = s?.activeLabel
-                if (typeof key === 'string') onExplore(monthRange(key))
+                if (typeof key === 'string') onExplore({ ...monthRange(key), ...(showIncomeComparisons ? {} : { kinds: ['expense'] }) })
               }}>
                 <CartesianGrid strokeDasharray="3 3" vertical={false} />
                 <XAxis dataKey="key" tickFormatter={formatMonth} minTickGap={20} />
                 <YAxis tickFormatter={compact} width={60} />
                 <Tooltip formatter={(v) => fmt(Number(v))} labelFormatter={(l) => formatMonth(String(l))} />
-                <Legend />
-                <Bar dataKey="income" name="Income" fill={KIND_COLORS.income} radius={[3, 3, 0, 0]} />
+                {showIncomeComparisons && <Legend />}
+                {showIncomeComparisons && <Bar dataKey="income" name="Recorded income" fill={KIND_COLORS.income} radius={[3, 3, 0, 0]} />}
                 <Bar dataKey="expense" name="Expenses" fill={KIND_COLORS.expense} radius={[3, 3, 0, 0]} />
-                <Line dataKey="net" name="Net" stroke="#6366f1" dot={false} strokeWidth={2} />
+                {showIncomeComparisons && <Line dataKey="net" name="Recorded net" stroke="#6366f1" dot={false} strokeWidth={2} />}
               </ComposedChart>
             </ResponsiveContainer>
           )}
@@ -122,16 +138,16 @@ export function Dashboard({ dataset, fmt, onExplore }: Props) {
           )}
         </Card>
 
-        <Card title="Income sources">
+        <Card title="Recorded income sources">
           {incomeCats.length === 0 ? (
-            <Empty>No income in this period.</Empty>
+            <Empty>No income recorded in this period.</Empty>
           ) : (
             <ResponsiveContainer width="100%" height={Math.max(120, incomeCats.slice(0, 8).length * 36)}>
               <BarChart data={incomeCats.slice(0, 8)} layout="vertical" margin={{ left: 20 }}>
                 <XAxis type="number" tickFormatter={compact} />
                 <YAxis type="category" dataKey="name" width={110} />
                 <Tooltip formatter={(v) => fmt(Number(v))} />
-                <Bar dataKey="value" name="Income" fill={KIND_COLORS.income} radius={[0, 3, 3, 0]} maxBarSize={28} />
+                <Bar dataKey="value" name="Recorded income" fill={KIND_COLORS.income} radius={[0, 3, 3, 0]} maxBarSize={28} />
               </BarChart>
             </ResponsiveContainer>
           )}
@@ -141,29 +157,40 @@ export function Dashboard({ dataset, fmt, onExplore }: Props) {
           {balances.length === 0 ? (
             <Empty>No accounts found.</Empty>
           ) : (
-            <table className="table compact">
-              <tbody>
-                {balances.map((b) => (
-                  <tr key={b.name}>
-                    <td>
-                      <button type="button" className="link" onClick={() => onExplore({ accounts: [b.name], kinds: [] })}>
-                        {b.name}
-                      </button>
-                      {b.derived && <span className="muted small" title="Derived from transactions"> *</span>}
-                    </td>
-                    <td className={`num ${b.balance < 0 ? 'expense' : ''}`}>{fmt(b.balance)}</td>
+            <div className="table-scroll">
+              <table className="table compact">
+                <thead>
+                  <tr>
+                    <th>Account</th>
+                    <th className="num">Recorded expenses</th>
+                    <th className="num">Balance in backup</th>
                   </tr>
-                ))}
-              </tbody>
-              <tfoot>
-                <tr>
-                  <th>Total</th>
-                  <th className="num">{fmt(totalBalance)}</th>
-                </tr>
-              </tfoot>
-            </table>
+                </thead>
+                <tbody>
+                  {balances.map((b) => (
+                    <tr key={b.name}>
+                      <td>
+                        <button type="button" className="link" onClick={() => onExplore({ accounts: [b.name], kinds: [] })}>
+                          {b.name}
+                        </button>
+                      </td>
+                      <td className="num">{fmt(accountExpenses.get(b.name) ?? 0)}</td>
+                      <td className={`num ${b.balance !== null && b.balance < 0 ? 'expense' : ''}`}>
+                        {b.balance === null ? <span className="muted" aria-label="Not in backup">—</span> : fmt(b.balance)}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           )}
-          {balances.some((b) => b.derived) && <p className="muted small">* Best-effort balance derived from transactions (no currency conversion).</p>}
+          {balances.length > 0 && (
+            <p className="muted small">
+              Balances come from the backup and may not reflect unrecorded income.
+              {balances.some((b) => b.balance === null) && ' A dash means no balance was provided; it cannot be reliably inferred from incomplete transactions.'}
+              {' '}Amounts are not converted between currencies.
+            </p>
+          )}
         </Card>
       </div>
     </div>

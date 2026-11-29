@@ -68,7 +68,9 @@ describe('summaries and grouping', () => {
     const months = groupTransactions(txns, 'month')
     expect(months.map((g) => g.key)).toEqual(['2026-01', '2026-03'])
     expect(fillMonths(months).map((g) => g.key)).toEqual(['2026-01', '2026-02', '2026-03'])
-    expect(months[0]).toMatchObject({ income: 3000, expense: 100, net: 2900, count: 2 })
+    expect(months[0]).toMatchObject({ income: 3000, incomeCount: 1, expense: 100, net: 2900, count: 2 })
+    expect(months[1].incomeCount).toBe(0)
+    expect(fillMonths(months)[1].incomeCount).toBe(0)
     expect(groupTransactions(txns, 'weekday').map((g) => g.key)).toEqual(['Mon', 'Tue'])
     expect(groupTransactions(txns, 'category')[0].key).toBe('Salary')
     expect(weekStart('2026-03-08')).toBe('2026-03-02')
@@ -88,7 +90,7 @@ describe('summaries and grouping', () => {
 })
 
 describe('accountBalances', () => {
-  it('uses explicit balances when present, otherwise derives them', () => {
+  it('uses only explicit backup balances and never infers balances from transactions', () => {
     const ds: Dataset = {
       transactions: txns,
       accounts: [
@@ -99,8 +101,15 @@ describe('accountBalances', () => {
       currencies: [],
     }
     expect(accountBalances(ds)).toEqual([
-      { name: 'Bank', balance: 3000 - 400 - 200, derived: true },
-      { name: 'Cash', balance: 5, derived: false },
+      { name: 'Bank', balance: null },
+      { name: 'Cash', balance: 5 },
+    ])
+  })
+
+  it('finds account names from transactions when the backup has no account table', () => {
+    expect(accountBalances({ transactions: txns, accounts: [], categories: [], currencies: [] })).toEqual([
+      { name: 'Bank', balance: null },
+      { name: 'Cash', balance: null },
     ])
   })
 })

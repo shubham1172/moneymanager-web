@@ -6,7 +6,7 @@ import { makeMoneyFormatter } from './lib/format'
 import { importBackups, type ImportOutcome } from './lib/importer'
 import { mainCurrency } from './lib/parser'
 import { loadSql } from './lib/sql'
-import { clearState, loadState, saveState, type StoredState } from './lib/storage'
+import { clearState, loadIncomeComparisons, loadState, saveIncomeComparisons, saveState, type StoredState } from './lib/storage'
 import { emptyDataset } from './lib/types'
 
 // Chart pages pull in recharts, so load them on demand to keep the initial bundle small.
@@ -33,17 +33,33 @@ export default function App() {
   const [filters, setFilters] = useState<Filters>(defaultFilters)
   const [busy, setBusy] = useState(false)
   const [lastOutcome, setLastOutcome] = useState<ImportOutcome | null>(null)
+  const [showIncomeComparisons, setShowIncomeComparisons] = useState(false)
+  const [savingIncomeComparisons, setSavingIncomeComparisons] = useState(false)
+  const [incomeComparisonError, setIncomeComparisonError] = useState<string | null>(null)
 
   useEffect(() => {
-    loadState()
-      .then(setState)
+    let active = true
+    const preference = loadIncomeComparisons().catch((err: unknown) => {
+      if (active) setIncomeComparisonError(`Could not load the income comparison setting: ${err instanceof Error ? err.message : String(err)} Income comparisons are hidden.`)
+      return false
+    })
+    Promise.all([loadState(), preference])
+      .then(([stored, show]) => {
+        if (!active) return
+        setShowIncomeComparisons(show)
+        setState(stored)
+      })
       .catch((err: unknown) => {
+        if (!active) return
         setLoadError(err instanceof Error ? err.message : String(err))
         setState({ dataset: emptyDataset(), imports: [] })
       })
     const onHash = () => setTab(tabFromHash())
     window.addEventListener('hashchange', onHash)
-    return () => window.removeEventListener('hashchange', onHash)
+    return () => {
+      active = false
+      window.removeEventListener('hashchange', onHash)
+    }
   }, [])
 
   const go = useCallback((next: Tab) => {
@@ -95,6 +111,20 @@ export default function App() {
     setLastOutcome(null)
   }
 
+  const onIncomeComparisonsChange = async (show: boolean) => {
+    setSavingIncomeComparisons(true)
+    setIncomeComparisonError(null)
+    try {
+      await saveIncomeComparisons(show)
+      setShowIncomeComparisons(show)
+    } catch (err) {
+      setIncomeComparisonError(`Could not save the income comparison setting: ${err instanceof Error ? err.message : String(err)}`)
+    } finally {
+      setSavingIncomeComparisons(false)
+    }
+  }
+  const incomeComparisonProps = { showIncomeComparisons, savingIncomeComparisons, onIncomeComparisonsChange }
+
   const hasData = !!state && state.dataset.transactions.length > 0
   const activeTab = hasData ? tab : 'import'
 
@@ -130,17 +160,18 @@ export default function App() {
       </header>
       <main>
         {loadError && <div className="notice error">Could not open browser storage: {loadError}. Imports will not persist.</div>}
+        {incomeComparisonError && <div className="notice error" role="alert">{incomeComparisonError}</div>}
         <Suspense fallback={<p className="empty">Loading…</p>}>
         {!state ? (
           <p className="empty">Loading…</p>
         ) : activeTab === 'import' ? (
           <ImportPage dataset={state.dataset} imports={state.imports} busy={busy} lastOutcome={lastOutcome} onImport={onImport} onClear={onClear} />
         ) : activeTab === 'transactions' ? (
-          <Transactions dataset={state.dataset} fmt={fmt} filters={filters} onFiltersChange={setFilters} onReset={() => setFilters(defaultFilters())} />
+          <Transactions dataset={state.dataset} fmt={fmt} filters={filters} onFiltersChange={setFilters} onReset={() => setFilters(defaultFilters())} {...incomeComparisonProps} />
         ) : activeTab === 'analytics' ? (
-          <Analytics dataset={state.dataset} fmt={fmt} filters={filters} onFiltersChange={setFilters} onExplore={(p) => explore({ ...filters, ...p })} />
+          <Analytics dataset={state.dataset} fmt={fmt} filters={filters} onFiltersChange={setFilters} onExplore={(p) => explore({ ...filters, ...p })} {...incomeComparisonProps} />
         ) : (
-          <Dashboard dataset={state.dataset} fmt={fmt} onExplore={explore} />
+          <Dashboard dataset={state.dataset} fmt={fmt} onExplore={explore} {...incomeComparisonProps} />
         )}
         </Suspense>
       </main>

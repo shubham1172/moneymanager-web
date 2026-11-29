@@ -66,6 +66,26 @@ describe('parseBackup', () => {
     expect(parsed.currencies.map((c) => c.iso)).toEqual(['USD'])
   })
 
+  it('distinguishes missing account balances from an explicit zero', async () => {
+    const SQL = await getSql()
+    const spec = sampleSpec()
+    spec.inserts[1].rows = [
+      ['a1', 'Missing', null],
+      ['a2', 'Blank', '  '],
+      ['a3', 'Invalid', 'not a number'],
+      ['a4', 'Zero', '0'],
+      ['a5', 'Known', '12.5'],
+    ]
+    const parsed = parseBackup(await buildMmbak(spec), SQL)
+    expect(parsed.accounts).toEqual([
+      { name: 'Missing', balance: null },
+      { name: 'Blank', balance: null },
+      { name: 'Invalid', balance: null },
+      { name: 'Zero', balance: 0 },
+      { name: 'Known', balance: 12.5 },
+    ])
+  })
+
   it('accepts raw SQLite files and alternate lowercase schemas', async () => {
     const SQL = await getSql()
     const raw = await buildMmbak(

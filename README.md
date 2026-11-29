@@ -18,15 +18,23 @@ parsed data is stored locally in IndexedDB.
     backup never reverts an edit or brings back a deleted transaction.
   - **Import history** with per-file stats (new / updated / unchanged / removed, date coverage,
     size, SHA-256) and a **last import** summary.
-  - Clear all stored data at any time.
-- **Overview**: income, expenses, net, savings rate, average monthly/daily spend, income vs expenses
-  by month, expense breakdown by category, biggest expenses, income sources, account balances.
+  - Clear imported data and history at any time; the display preference is kept.
+- **Overview**: recorded expenses and income, average monthly/daily spend, monthly spending,
+  expense breakdown by category, biggest expenses, recorded income sources, and account expenses.
+  Account balances are shown only when provided by the backup; they may still omit unrecorded income.
+  Re-import older backups if missing balances were previously displayed as zero.
 - **Transactions**: full-text search (memo, category, account), date range and presets (this month,
   last 3/6/12 months, YTD, …), type, multi-select categories and accounts, amount range, sortable
   columns, pagination and CSV export of the filtered set.
 - **Analytics**: group by day / week / month / year / category / account / day of week and chart
-  expenses, income, net or counts; category spending trends over time; month-vs-month category
+  expenses, recorded income or counts; category spending trends over time; month-vs-month category
   comparison. Click any chart bar, category or table row to drill into the matching transactions.
+
+Income does not have to be recorded consistently. Net, savings rate and income-vs-expense
+comparisons are hidden by default. **Show income comparisons** makes them available across the
+app, but they use only recorded transactions and are not necessarily actual savings or balances.
+Periods without any recorded income show `—` rather than assuming income was zero. The choice is
+stored locally in the browser.
 
 Parsing mirrors moneymanager-parser: schema aliases across app versions, soft-deleted rows excluded,
 account names from `NIC_NAME`, transfers via `toAssetUid`, main currency from the `CURRENCY` table
