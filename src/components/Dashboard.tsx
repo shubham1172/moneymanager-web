@@ -121,20 +121,22 @@ export function Dashboard({ dataset, fmt, onExplore, showIncomeComparisons, savi
           {top.length === 0 ? (
             <Empty>No expenses in this period.</Empty>
           ) : (
-            <table className="table compact">
-              <tbody>
-                {top.map((t) => (
-                  <tr key={t.id}>
-                    <td className="nowrap muted">{t.date}</td>
-                    <td>
-                      <div>{t.memo || <span className="muted">(no memo)</span>}</div>
-                      <div className="muted small">{t.category}{t.account ? ` · ${t.account}` : ''}</div>
-                    </td>
-                    <td className="num expense">{fmt(t.amount)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+            <div className="table-scroll">
+              <table className="table compact">
+                <tbody>
+                  {top.map((t) => (
+                    <tr key={t.id}>
+                      <td className="nowrap muted">{t.date}</td>
+                      <td>
+                        <div>{t.memo || <span className="muted">(no memo)</span>}</div>
+                        <div className="muted small">{t.category}{t.account ? ` · ${t.account}` : ''}</div>
+                      </td>
+                      <td className="num expense">{fmt(t.amount)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           )}
         </Card>
 

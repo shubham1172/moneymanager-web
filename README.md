@@ -29,6 +29,8 @@ parsed data is stored locally in IndexedDB.
 - **Analytics**: group by day / week / month / year / category / account / day of week and chart
   expenses, recorded income or counts; category spending trends over time; month-vs-month category
   comparison. Click any chart bar, category or table row to drill into the matching transactions.
+- **Appearance**: choose light, dark or system theme. The preference stays on this browser, including
+  when imported data and history are cleared.
 
 Income does not have to be recorded consistently. Net, savings rate and income-vs-expense
 comparisons are hidden by default. **Show income comparisons** makes them available across the
