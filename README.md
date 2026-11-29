@@ -16,7 +16,7 @@ parsed data is stored locally in IndexedDB.
     duplicates. The newest backup (by file modification time) always wins for edited rows and
     soft-deleted rows (`IS_DEL`), whatever order files are imported in — re-importing an older
     backup never reverts an edit or brings back a deleted transaction.
-  - **Import history** with per-file stats (new / updated / unchanged / removed, date coverage,
+  - **Import history** with per-file stats (new / updated / unchanged / removed / outdated, date coverage,
     size, SHA-256) and a **last import** summary.
   - Clear imported data and history at any time; the display preference is kept.
 - **Overview**: recorded expenses and income, average monthly/daily spend, monthly spending,
