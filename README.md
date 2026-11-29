@@ -73,6 +73,8 @@ Then, in the browser:
 5. **Clear all data** on the Import page resets everything.
 
 Then try your own export from Money Manager (Settings → Backup → Export to file).
+Common backup, database, CSV export and `.env` files are ignored by Git to reduce accidental
+publication. This does not protect files that are already tracked or use different extensions.
 
 ## Deploying to Netlify (free)
 

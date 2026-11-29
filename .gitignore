@@ -25,3 +25,12 @@ dist-ssr
 
 # Generated sample backups (npm run samples)
 samples
+
+# Local credentials and financial data
+.env
+.env.*
+*.mmbak
+*.sqlite
+*.sqlite3
+*.db
+*.csv
