@@ -9,10 +9,10 @@ describe('mergeBackup', () => {
   it('does not duplicate transactions when the same backup is imported twice', async () => {
     const SQL = await getSql()
     const parsed = parseBackup(await buildMmbak(sampleSpec()), SQL)
-    const first = mergeBackup(emptyDataset(), parsed)
-    expect(first.stats).toEqual({ added: 7, updated: 0, unchanged: 0, removed: 0 })
-    const second = mergeBackup(first.dataset, parsed)
-    expect(second.stats).toEqual({ added: 0, updated: 0, unchanged: 7, removed: 0 })
+    const first = mergeBackup(emptyDataset(), parsed, 1)
+    expect(first.stats).toEqual({ added: 7, updated: 0, unchanged: 0, removed: 0, outdated: 0 })
+    const second = mergeBackup(first.dataset, parsed, 1)
+    expect(second.stats).toEqual({ added: 0, updated: 0, unchanged: 7, removed: 0, outdated: 0 })
     expect(second.dataset.transactions).toHaveLength(7)
     // Newest first.
     expect(second.dataset.transactions[0].date).toBe('2026-03-10')
@@ -32,17 +32,41 @@ describe('mergeBackup', () => {
       ),
       SQL,
     )
-    const a = mergeBackup(emptyDataset(), older)
-    const b = mergeBackup(a.dataset, newer)
-    expect(b.stats).toEqual({ added: 1, updated: 1, unchanged: 1, removed: 1 })
+    const a = mergeBackup(emptyDataset(), older, 1000)
+    const b = mergeBackup(a.dataset, newer, 2000)
+    expect(b.stats).toEqual({ added: 1, updated: 1, unchanged: 1, removed: 1, outdated: 0 })
     expect(b.dataset.transactions.map((t) => t.id)).toEqual(['u:t5', 'u:t3', 'u:t1'])
     expect(b.dataset.transactions.find((t) => t.id === 'u:t1')!.amount).toBe(110)
   })
 
+  it('keeps the newest backup authoritative when an older one is imported afterwards', async () => {
+    const SQL = await getSql()
+    const older = parseBackup(await buildMmbak(realisticSpec()), SQL)
+    const newer = parseBackup(
+      await buildMmbak(
+        realisticSpec([
+          ['t1', '110', '2026-03-02 10:00:00', '1', '1', 'a1', null, 'groceries (edited)', 0],
+          ['t2', '3000', '2026-03-01 09:00:00', '0', '2', 'a1', null, 'paycheck', 1],
+          ['t3', '500', '2026-03-03 12:00:00', '3', null, 'a1', 'a2', 'move to savings', 0],
+        ]),
+      ),
+      SQL,
+    )
+    const a = mergeBackup(emptyDataset(), newer, 2000)
+    const b = mergeBackup(a.dataset, older, 1000)
+    expect(b.stats).toEqual({ added: 0, updated: 0, unchanged: 1, removed: 0, outdated: 2 })
+    expect(b.dataset.transactions.map((t) => t.id)).toEqual(['u:t3', 'u:t1'])
+    expect(b.dataset.transactions.find((t) => t.id === 'u:t1')!.amount).toBe(110)
+    // A still newer backup may bring the deleted row back.
+    const c = mergeBackup(b.dataset, older, 3000)
+    expect(c.stats).toMatchObject({ added: 1, updated: 1, outdated: 0 })
+    expect(c.dataset.transactions.find((t) => t.id === 'u:t1')!.amount).toBe(100)
+  })
+
   it('unions accounts, categories and currencies across different backups', async () => {
     const SQL = await getSql()
-    const a = mergeBackup(emptyDataset(), parseBackup(await buildMmbak(sampleSpec()), SQL))
-    const b = mergeBackup(a.dataset, parseBackup(await buildMmbak(realisticSpec()), SQL))
+    const a = mergeBackup(emptyDataset(), parseBackup(await buildMmbak(sampleSpec()), SQL), 1)
+    const b = mergeBackup(a.dataset, parseBackup(await buildMmbak(realisticSpec()), SQL), 2)
     expect(b.dataset.accounts.map((x) => x.name)).toEqual(['Bank', 'Cash', 'Checking', 'Savings'])
     expect(b.dataset.categories).toContain('Transport')
     expect(b.dataset.transactions).toHaveLength(10)

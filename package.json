@@ -9,7 +9,8 @@
     "lint": "oxlint",
     "preview": "vite preview",
     "test": "vitest run",
-    "typecheck": "tsc -b"
+    "typecheck": "tsc -b",
+    "samples": "node scripts/make-samples.mjs"
   },
   "dependencies": {
     "fflate": "^0.8.3",

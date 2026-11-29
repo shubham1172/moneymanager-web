@@ -72,7 +72,8 @@ export function ImportPage({ dataset, imports, busy, lastOutcome, onImport, onCl
           {lastOutcome.records.map((r) => (
             <div key={r.id}>
               ✓ <strong>{r.fileName}</strong>: {r.parsed} transactions read — {r.added} new, {r.updated} updated, {r.unchanged} already present
-              {r.removed ? `, ${r.removed} removed` : ''}.
+              {r.removed ? `, ${r.removed} removed` : ''}
+              {r.outdated ? `, ${r.outdated} skipped (a newer backup was already imported)` : ''}.
             </div>
           ))}
           {lastOutcome.errors.map((e) => (
@@ -89,7 +90,7 @@ export function ImportPage({ dataset, imports, busy, lastOutcome, onImport, onCl
             <div className="stats compact">
               <Stat label="File" value={<span className="break">{last.fileName}</span>} hint={formatBytes(last.fileSize)} />
               <Stat label="Imported" value={formatDateTime(last.importedAt)} />
-              <Stat label="Result" value={`+${last.added} new`} hint={`${last.updated} updated · ${last.unchanged} unchanged${last.removed ? ` · ${last.removed} removed` : ''}`} />
+              <Stat label="Result" value={`+${last.added} new`} hint={`${last.updated} updated · ${last.unchanged} unchanged${last.removed ? ` · ${last.removed} removed` : ''}${last.outdated ? ` · ${last.outdated} outdated` : ''}`} />
               <Stat label="Covers" value={last.dateMin ? `${last.dateMin} → ${last.dateMax}` : '—'} hint={`${last.parsed} transactions in file`} />
             </div>
           ) : (
@@ -137,6 +138,7 @@ export function ImportPage({ dataset, imports, busy, lastOutcome, onImport, onCl
                   <th className="num">Updated</th>
                   <th className="num">Unchanged</th>
                   <th className="num">Removed</th>
+                  <th className="num" title="Skipped because a newer backup was already imported">Outdated</th>
                   <th className="num">Total after</th>
                 </tr>
               </thead>
@@ -157,6 +159,7 @@ export function ImportPage({ dataset, imports, busy, lastOutcome, onImport, onCl
                     <td className="num">{r.updated}</td>
                     <td className="num muted">{r.unchanged}</td>
                     <td className="num">{r.removed}</td>
+                    <td className="num muted">{r.outdated ?? 0}</td>
                     <td className="num">{r.totalAfter}</td>
                   </tr>
                 ))}

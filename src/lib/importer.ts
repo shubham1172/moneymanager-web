@@ -26,8 +26,8 @@ const newId = (): string =>
   typeof crypto.randomUUID === 'function' ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2)}`
 
 /**
- * Import one or more backups into the stored state. Files are applied oldest-first (by modification
- * time) so that the newest backup wins when the same transaction appears in several files.
+ * Import one or more backups into the stored state. A backup's modification time decides which version
+ * of a transaction wins, so the newest backup wins even if it was imported before an older one.
  */
 export async function importBackups(
   inputs: ImportInput[],
@@ -41,7 +41,7 @@ export async function importBackups(
   for (const input of [...inputs].sort((a, b) => a.lastModified - b.lastModified)) {
     try {
       const parsed = parseBackup(input.bytes, SQL)
-      const merged = mergeBackup(dataset, parsed)
+      const merged = mergeBackup(dataset, parsed, input.lastModified)
       dataset = merged.dataset
       const dates = parsed.transactions.map((t) => t.date).sort()
       records.push({

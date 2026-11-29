@@ -41,6 +41,12 @@ export interface Dataset {
   accounts: Account[]
   categories: string[]
   currencies: Currency[]
+  /** Transaction id → time of the backup that last set it, so an older backup can't overwrite newer data. */
+  versions?: Record<string, number>
+  /** Deleted transaction id → time of the backup that deleted it, so an older backup can't resurrect it. */
+  tombstones?: Record<string, number>
+  /** Time of the newest backup imported; only a backup at least this new may replace accounts and the main currency. */
+  latestBackup?: number
 }
 
 export interface ImportRecord {
@@ -56,6 +62,8 @@ export interface ImportRecord {
   updated: number
   unchanged: number
   removed: number
+  /** Rows (or deletions) skipped because a newer backup was already imported. Absent on older records. */
+  outdated?: number
   dateMin: string | null
   dateMax: string | null
   /** Total transactions stored after this import. */

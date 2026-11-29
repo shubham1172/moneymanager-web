@@ -13,9 +13,9 @@ parsed data is stored locally in IndexedDB.
 - **Import** one or many `.mmbak` (or raw SQLite) backups via drag-and-drop or file picker.
   - Backups are **combined automatically**: rows are matched by the backup's transaction `uid`
     (or a content fingerprint for schemas without one), so overlapping backups never create
-    duplicates. When files are imported together they are applied oldest-first (by file
-    modification time); the most recently applied backup wins for edited rows, and rows
-    soft-deleted in it (`IS_DEL`) are removed.
+    duplicates. The newest backup (by file modification time) always wins for edited rows and
+    soft-deleted rows (`IS_DEL`), whatever order files are imported in — re-importing an older
+    backup never reverts an edit or brings back a deleted transaction.
   - **Import history** with per-file stats (new / updated / unchanged / removed, date coverage,
     size, SHA-256) and a **last import** summary.
   - Clear all stored data at any time.
@@ -42,8 +42,29 @@ npm run dev        # start the dev server
 npm test           # unit tests (vitest)
 npm run lint       # oxlint
 npm run build      # type-check and build to dist/
-npm run preview    # serve the production build
+npm run preview    # serve the production build with the same security headers as Netlify
+npm run samples    # write synthetic .mmbak backups to samples/
 ```
+
+### Testing end to end locally
+
+```bash
+npm run samples                    # generates samples/*.mmbak
+npm run build && npm run preview   # http://localhost:4173, production build + Netlify CSP
+```
+
+Then, in the browser:
+
+1. **Import** `samples/MoneyManager-2026-06-30.mmbak` → 140 new transactions (Jan–Jun 2026).
+2. Import `MoneyManager-2026-11-28.mmbak` and `not-a-backup.mmbak` together → 116 new, 1 updated,
+   138 unchanged, 1 removed (255 stored); the broken file is reported without stopping the batch.
+3. Re-import the June backup → nothing changes (2 rows reported as outdated); the history flags it
+   as the same file imported more than once.
+4. Reload the page: data persists (IndexedDB). Explore **Overview**, **Transactions** (search
+   "edited" finds the edited row) and **Analytics**; click chart bars to drill down.
+5. **Clear all data** on the Import page resets everything.
+
+Then try your own export from Money Manager (Settings → Backup → Export to file).
 
 ## Deploying to Netlify (free)
 
